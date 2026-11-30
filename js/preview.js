@@ -1,3 +1,10 @@
+// Image books end with their answer pages: about two for 12 worksheets,
+// three for 20 and three or four for 30. Err high so a preview never shows one.
+export function trailingAnswerPageCount(worksheetCount) {
+  const count = Math.max(0, Math.floor(Number(worksheetCount) || 0));
+  return count === 0 ? 0 : Math.max(2, Math.ceil(count * 0.12));
+}
+
 // Pick unique interior pages, then keep them in reading order in the preview.
 export function selectPreviewPageIndexes(pageCount, coverCount, manualCount = null, random = Math.random) {
   const total = Math.max(0, Math.floor(Number(pageCount) || 0));

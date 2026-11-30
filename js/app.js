@@ -13,7 +13,7 @@ import {
   resolveOutputDirectory,
   createOutputNameAllocator,
 } from './output-location.js?v=20260930-1';
-import { selectPreviewPageIndexes, buildPreviewPdf } from './preview.js?v=20260930-1';
+import { selectPreviewPageIndexes, buildPreviewPdf, trailingAnswerPageCount } from './preview.js?v=20261130-1';
 import {
   ANSWER_KEYS_AUTO,
   ANSWER_KEYS_MANUAL,
@@ -898,9 +898,10 @@ async function processOneBook(book, settings) {
       },
     });
 
+    // The last images are the book's own answer pages, so previews stop before them.
     const previewIndexes = previewEnabled
       ? selectPreviewPageIndexes(
-          images.length,
+          images.length - trailingAnswerPageCount(images.length - coverCount),
           coverCount,
           previewMode === 'manual' ? previewManualCount : null
         )

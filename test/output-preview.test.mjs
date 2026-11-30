@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { selectPreviewPageIndexes, buildPreviewPdf } from '../js/preview.js';
+import { selectPreviewPageIndexes, buildPreviewPdf, trailingAnswerPageCount } from '../js/preview.js';
 import {
   OUTPUT_LAYOUT_FLAT,
   OUTPUT_LAYOUT_FOLDERS,
@@ -24,6 +24,19 @@ assert.equal(selectPreviewPageIndexes(50, 3, 7).length, 7);
 assert.deepEqual(selectPreviewPageIndexes(5, 3, 10), [3, 4]);
 assert.deepEqual(selectPreviewPageIndexes(3, 3), []);
 assert.deepEqual(selectPreviewPageIndexes(10, 3, null, () => 0), [3, 4, 5]);
+
+// Image books end with answer pages; previews never reach them.
+assert.deepEqual([0, 1, 12, 20, 30].map(trailingAnswerPageCount), [0, 2, 2, 3, 4]);
+for (const worksheets of [6, 12, 20, 30, 100]) {
+  const total = 1 + worksheets;
+  const keys = trailingAnswerPageCount(worksheets);
+  for (const random of [() => 0, () => 0.999999, Math.random]) {
+    const pages = selectPreviewPageIndexes(total - keys, 1, worksheets, random);
+    assert.ok(pages.length > 0);
+    assert.ok(pages.every((index) => index >= 1 && index < total - keys));
+  }
+}
+assert.deepEqual(selectPreviewPageIndexes(3 - trailingAnswerPageCount(2), 1), []);
 
 const PDFLib = loadPdfLib();
 const full = await PDFLib.PDFDocument.create();

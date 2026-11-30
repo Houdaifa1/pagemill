@@ -57,8 +57,9 @@ The page shows examples using a few of the books it found. Existing PDFs are
 protected from name collisions.
 
 Preview PDFs are optional. Each preview uses random interior pages from the
-finished PDF, skipping any covers still included. The automatic count is about
-10% of interior pages, with a minimum of three when enough pages exist; you can
+finished PDF, skipping any covers still included and the last pages, where a
+book's answer keys sit: two for 12 worksheets, three for 20, four for 30, and
+about 12% for longer books. The automatic count is about 10% of the remaining pages, with a minimum of three when enough pages exist; you can
 choose your own count instead. Every preview page carries three large, aligned
 `PREVIEW` watermarks. Previews sit beside their full PDFs in either layout.
 
