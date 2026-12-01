@@ -330,6 +330,12 @@
             <span class="relative h-5 w-9 rounded-full bg-canvas-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-accent-500 peer-checked:after:translate-x-4 dark:bg-canvas-700"></span>
             <span class="text-sm font-medium text-canvas-700 dark:text-canvas-200">Covers at end</span>
           </label>
+          <label id="pdf-cover-setting" class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-canvas-200 dark:border-canvas-800 bg-canvas-100/60 dark:bg-canvas-900 px-2.5 py-1.5"
+            title="The cover is a PDF and every image is a worksheet. Bindery puts the PDF found with each book in front as its cover, at its own size.">
+            <input id="pdf-cover-enabled" type="checkbox" class="peer sr-only" />
+            <span class="relative h-5 w-9 rounded-full bg-canvas-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-accent-500 peer-checked:after:translate-x-4 dark:bg-canvas-700"></span>
+            <span class="text-sm font-medium text-canvas-700 dark:text-canvas-200">PDF cover</span>
+          </label>
           <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-canvas-200 dark:border-canvas-800 bg-canvas-100/60 dark:bg-canvas-900 px-2.5 py-1.5">
             <input id="page-numbers-enabled" type="checkbox" class="peer sr-only" />
             <span class="relative h-5 w-9 rounded-full bg-canvas-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-accent-500 peer-checked:after:translate-x-4 dark:bg-canvas-700"></span>
@@ -390,6 +396,7 @@
       <div class="min-w-0">
         <p class="book-name truncate text-sm font-medium text-canvas-900 dark:text-canvas-50"></p>
         <p class="book-error mt-1 hidden items-center gap-1.5 text-xs text-danger"></p>
+        <div class="book-cover mt-1.5 hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs text-canvas-500 dark:text-canvas-400"></div>
         <div class="book-key mt-1.5 hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs text-canvas-500 dark:text-canvas-400"></div>
       </div>
       <span class="book-pages text-right font-mono text-sm text-canvas-500 dark:text-canvas-400"></span>
@@ -405,6 +412,6 @@
 
   <script src="js/pdf-lib.min.js?v=20260901-1"></script>
   <script src="js/lucide.min.js?v=20260901-1"></script>
-  <script type="module" src="js/app.js?v=20261130-1"></script>
+  <script type="module" src="js/app.js?v=20261201-1"></script>
 </body>
 </html>

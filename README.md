@@ -56,6 +56,14 @@ in that folder; you can instead keep the selected library's folder structure.
 The page shows examples using a few of the books it found. Existing PDFs are
 protected from name collisions.
 
+**PDF cover**, off by default in **PDF settings**, is for books whose cover is a
+PDF and whose worksheets are all images. Bindery finds the PDF with each book the
+same way it finds answer keys, puts its pages first at their own size, and treats
+every image as a worksheet, so the image cover settings are paused. With several
+PDFs, the one with "cover" in its name is used. The book list names each cover,
+and a book without a clear one is reported instead of built. Previews never
+include the cover.
+
 Preview PDFs are optional. Each preview uses random interior pages from the
 finished PDF, skipping any covers still included and the last pages, where a
 book's answer keys sit: two for 12 worksheets, three for 20, four for 30, and

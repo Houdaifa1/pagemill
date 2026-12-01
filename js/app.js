@@ -23,6 +23,7 @@ import {
   ownedPdfNames,
   scanAnswerKeys,
 } from './answer-keys.js?v=20261031-1';
+import { pickCoverPdf, prependCoverPdf } from './pdf-cover.js?v=20261201-1';
 import { naturalCompare } from './natural-sort.js?v=20260901-1';
 
 // Two books at a time keeps memory stable when each book contains dozens of
@@ -63,6 +64,7 @@ const els = {
   squareCoverCount: document.getElementById('square-cover-count'),
   originalSizeCovers: document.getElementById('original-size-covers'),
   coversAtEnd: document.getElementById('covers-at-end'),
+  pdfCoverEnabled: document.getElementById('pdf-cover-enabled'),
   pageNumbersEnabled: document.getElementById('page-numbers-enabled'),
   searchableTextEnabled: document.getElementById('searchable-text-enabled'),
   chooseOutputBtn: document.getElementById('choose-output-btn'),
@@ -136,6 +138,11 @@ function syncCoverSettingsWithSkip() {
     els.squareCoverCount.value = String(coverSettingsBeforeSkip.squareCoverCount);
     coverSettingsBeforeSkip = null;
   }
+}
+
+// Skipping first pages, or taking the cover from a PDF, leaves every image a worksheet.
+function usesImageCovers() {
+  return !els.excludeFirstPages.checked && !els.pdfCoverEnabled.checked;
 }
 
 function normalizePreviewPageCount() {
@@ -247,11 +254,12 @@ function renderOutputSettings() {
 
 function updateSettingsSummary() {
   const parts = [els.qualitySelect.value === 'original' ? 'Original quality' : 'Compressed'];
-  if (!els.excludeFirstPages.checked) {
+  if (usesImageCovers()) {
     const count = readSquareCoverCount();
     const size = count > 0 && els.originalSizeCovers.checked ? ' original-size' : '';
     parts.push(`${count}${size} ${count === 1 ? 'cover' : 'covers'}`, els.coversAtEnd.checked ? 'covers at end' : 'folder order');
   }
+  if (els.pdfCoverEnabled.checked) parts.push('PDF cover');
   if (els.pageNumbersEnabled.checked) parts.push('page numbers');
   if (els.searchableTextEnabled.checked) parts.push('OCR');
   if (els.excludeFirstPages.checked) parts.push(`skip ${normalizeExcludedPageCount()} pages`);
@@ -260,12 +268,13 @@ function updateSettingsSummary() {
 
 function applyCurrentSettingsToBooks() {
   const excludeFirstPages = els.excludeFirstPages.checked;
-  const squareCoverCount = excludeFirstPages ? 0 : readSquareCoverCount();
+  const pdfCoverEnabled = els.pdfCoverEnabled.checked;
+  const squareCoverCount = usesImageCovers() ? readSquareCoverCount() : 0;
   const originalSizeCovers = squareCoverCount > 0 && els.originalSizeCovers.checked;
   const quality = els.qualitySelect.value;
   const pageNumbersEnabled = els.pageNumbersEnabled.checked;
   const searchableTextEnabled = els.searchableTextEnabled.checked;
-  const coversAtEnd = excludeFirstPages ? false : els.coversAtEnd.checked;
+  const coversAtEnd = usesImageCovers() ? els.coversAtEnd.checked : false;
   const previewEnabled = els.previewEnabled.checked;
   const previewMode = els.previewCountMode.value;
   const previewManualCount = normalizePreviewPageCount();
@@ -305,7 +314,9 @@ function applyCurrentSettingsToBooks() {
       ));
 
     const keysMatch = (marker.answerKeySignature || '') === keySignature;
-    const matches = keysMatch &&
+    const coverMatches = Boolean(marker.pdfCoverEnabled) === pdfCoverEnabled &&
+      (!pdfCoverEnabled || (marker.pdfCoverSignature || '') === answerKeySignature(book.pdfCover ? [book.pdfCover] : []));
+    const matches = keysMatch && coverMatches &&
       marker.imageCount === book.imageCount &&
       marker.squareCoverCount === squareCoverCount &&
       Boolean(marker.originalSizeCovers) === originalSizeCovers &&
@@ -384,6 +395,7 @@ function renderBookRow(book, index) {
     errorEl.classList.remove('flex');
   }
 
+  renderBookCover(node.querySelector('.book-cover'), book);
   renderBookAnswerKeys(node.querySelector('.book-key'), book);
 
   const rebuildBtn = node.querySelector('.rebuild-btn');
@@ -393,6 +405,27 @@ function renderBookRow(book, index) {
   }
 
   return node;
+}
+
+function renderBookCover(container, book) {
+  const enabled = els.pdfCoverEnabled.checked;
+  container.classList.toggle('hidden', !enabled);
+  container.classList.toggle('flex', enabled);
+  if (!enabled) return;
+  const icon = document.createElement('i');
+  icon.dataset.lucide = 'book-image';
+  icon.className = `h-3.5 w-3.5 shrink-0 ${book.pdfCover ? 'text-accent-500' : ''}`;
+  const label = document.createElement('span');
+  label.className = 'truncate';
+  if (book.pdfCover) {
+    label.textContent = `Cover: ${book.pdfCover.name}`;
+    label.title = book.pdfCover.path;
+    label.classList.add('text-canvas-700', 'dark:text-canvas-200');
+  } else {
+    label.textContent = isFindingAnswerKeys ? 'Looking for the cover PDF…' : (book.pdfCoverWarning || 'No cover PDF found for this book.');
+    if (!isFindingAnswerKeys) label.classList.add('text-warn-700', 'dark:text-warn');
+  }
+  container.append(icon, label);
 }
 
 function renderBookAnswerKeys(container, book) {
@@ -500,9 +533,10 @@ function renderSummary() {
   els.redoAllBtn.disabled = isBusy || books.length === 0;
   els.rescanBtn.disabled = isBusy;
   els.qualitySelect.disabled = isBusy;
-  els.squareCoverCount.disabled = isBusy || els.excludeFirstPages.checked;
-  els.originalSizeCovers.disabled = isBusy || els.excludeFirstPages.checked || readSquareCoverCount() === 0;
-  els.coversAtEnd.disabled = isBusy || els.excludeFirstPages.checked;
+  els.squareCoverCount.disabled = isBusy || !usesImageCovers();
+  els.originalSizeCovers.disabled = isBusy || !usesImageCovers() || readSquareCoverCount() === 0;
+  els.coversAtEnd.disabled = isBusy || !usesImageCovers();
+  els.pdfCoverEnabled.disabled = isBusy;
   els.pageNumbersEnabled.disabled = isBusy;
   els.searchableTextEnabled.disabled = isBusy;
   els.chooseFolderBtn.disabled = isBusy;
@@ -691,24 +725,36 @@ async function rescan({ restoreAnswerKeyMode = false } = {}) {
   renderAll();
 }
 
-// With keys off this does no extra folder reading at all.
+// With keys and PDF covers off this does no extra folder reading at all.
+// A cover PDF is found like a key, and once it is the cover it is not a key.
 async function refreshAnswerKeys() {
   const mode = currentAnswerKeyMode();
+  const pdfCoverEnabled = els.pdfCoverEnabled.checked;
   unmatchedAnswerKeys = [];
   books.forEach((book) => {
     book.answerKeyCandidates = [];
     book.answerKeyWarning = null;
+    book.pdfCover = null;
+    book.pdfCoverWarning = null;
   });
-  if (mode === ANSWER_KEYS_NONE || !rootHandle) return;
+  if ((mode === ANSWER_KEYS_NONE && !pdfCoverEnabled) || !rootHandle) return;
 
   const outputFolderNames = books.map((book) => book.markerRecord?.outputRootName).filter(Boolean);
   if (customOutputHandle) outputFolderNames.push(customOutputHandle.name);
   const scan = await scanAnswerKeys(rootHandle, books, { outputFolderNames });
-  unmatchedAnswerKeys = scan.unmatched;
   for (const book of books) {
-    book.answerKeyCandidates = scan.candidatesByBook.get(book) || [];
+    let found = scan.candidatesByBook.get(book) || [];
+    if (pdfCoverEnabled) {
+      const { cover, warning } = pickCoverPdf(found);
+      book.pdfCover = cover;
+      book.pdfCoverWarning = warning;
+      found = found.filter((pdf) => pdf !== cover);
+    }
+    if (mode === ANSWER_KEYS_NONE) continue;
+    book.answerKeyCandidates = found;
     if (mode === ANSWER_KEYS_MANUAL) await refreshManualSelection(book, scan.byPath);
   }
+  if (mode !== ANSWER_KEYS_NONE) unmatchedAnswerKeys = scan.unmatched;
 }
 
 async function refreshManualSelection(book, pdfsByPath) {
@@ -742,14 +788,22 @@ async function refreshManualSelection(book, pdfsByPath) {
 }
 
 async function changeAnswerKeyMode() {
+  await findPdfsAgain('answer keys', () => setAnswerKeyMode(ANSWER_KEYS_NONE));
+}
+
+async function changePdfCover() {
+  await findPdfsAgain('cover PDFs', () => { els.pdfCoverEnabled.checked = false; });
+}
+
+async function findPdfsAgain(label, turnOff) {
   isFindingAnswerKeys = true;
   renderAll();
   try {
     await refreshAnswerKeys();
   } catch (err) {
-    console.error('Could not look for answer keys:', err);
-    setAnswerKeyMode(ANSWER_KEYS_NONE);
-    setArchiveStatus('Could not look for answer keys', err.message || String(err));
+    console.error(`Could not look for ${label}:`, err);
+    turnOff();
+    setArchiveStatus(`Could not look for ${label}`, err.message || String(err));
   } finally {
     isFindingAnswerKeys = false;
     applyCurrentSettingsToBooks();
@@ -864,7 +918,7 @@ async function processOneBook(book, settings) {
     qualityMode, squareCoverCount, originalSizeCovers, coversAtEnd, pageNumbersEnabled,
     searchableTextEnabled, recognizeWords, ocrConcurrency,
     outputHandle, outputLayout, previewEnabled, previewMode, previewManualCount,
-    excludeFirstPages, excludedPageCount, reserveOutputNames, answerKeyMode,
+    excludeFirstPages, excludedPageCount, reserveOutputNames, answerKeyMode, pdfCoverEnabled,
   } = settings;
   const index = books.indexOf(book);
   book.status = 'processing';
@@ -873,6 +927,10 @@ async function processOneBook(book, settings) {
   renderAll();
 
   try {
+    // Without its cover the book is not built at all, so nothing is written.
+    if (pdfCoverEnabled && !book.pdfCover) {
+      throw new Error(book.pdfCoverWarning || 'No cover PDF found for this book.');
+    }
     setProgressDetail(`Building PDF — ${book.name}`);
     const { images, coverCount } = prepareBookPages(book.imageHandles, {
       coversAtEnd,
@@ -911,12 +969,20 @@ async function processOneBook(book, settings) {
 
     // Keys are added after the preview is cut, so previews can never show answers.
     // A bad key fails here, before any file is written.
-    const answerKeys = activeAnswerKeys(book, answerKeyMode);
+    // The cover PDF also goes in after the preview is cut, so previews stay worksheets only.
     let pdfBytes = bookPdfBytes;
+    let coverRecord = null;
+    if (pdfCoverEnabled) {
+      setProgressDetail(`Adding cover — ${book.name}`);
+      const withCover = await prependCoverPdf(pdfBytes, book.pdfCover, PDFLib);
+      pdfBytes = withCover.bytes;
+      coverRecord = withCover.record;
+    }
+    const answerKeys = activeAnswerKeys(book, answerKeyMode);
     let answerKeyRecords = [];
     if (answerKeys.length > 0) {
       setProgressDetail(`Adding answer keys — ${book.name}`);
-      const merged = await appendAnswerKeys(bookPdfBytes, answerKeys, PDFLib);
+      const merged = await appendAnswerKeys(pdfBytes, answerKeys, PDFLib);
       pdfBytes = merged.bytes;
       answerKeyRecords = merged.records;
     }
@@ -981,6 +1047,9 @@ async function processOneBook(book, settings) {
       answerKeyMode: answerKeyMode === ANSWER_KEYS_NONE ? null : answerKeyMode,
       answerKeys: answerKeyRecords,
       answerKeySignature: answerKeySignature(answerKeyRecords),
+      pdfCoverEnabled,
+      pdfCover: coverRecord,
+      pdfCoverSignature: answerKeySignature(coverRecord ? [coverRecord] : []),
       ownedPdfFiles: [...new Set([
         ...(book.markerRecord?.ownedPdfFiles || []),
         ...(outputHandle ? [] : [pdfName, previewName].filter(Boolean)),
@@ -1007,7 +1076,8 @@ async function processOneBook(book, settings) {
     if (!outputHandle && previewName && !book.pdfNames.some((name) => name.toLowerCase() === previewName.toLowerCase())) {
       book.pdfNames.push(previewName);
     }
-    // Keep the sizes and dates just read, so the next scan sees these keys as unchanged.
+    // Keep the sizes and dates just read, so the next scan sees these files as unchanged.
+    if (coverRecord) book.pdfCover = { ...book.pdfCover, ...coverRecord };
     if (answerKeyMode === ANSWER_KEYS_MANUAL) {
       book.answerKeySelection = answerKeys.map((key, keyIndex) => ({ ...key, ...answerKeyRecords[keyIndex] }));
     } else if (answerKeyMode === ANSWER_KEYS_AUTO) {
@@ -1035,9 +1105,10 @@ async function processBooks(targetBooks) {
   const total = targetBooks.length;
   const qualityMode = els.qualitySelect.value;
   const excludeFirstPages = els.excludeFirstPages.checked;
-  const squareCoverCount = excludeFirstPages ? 0 : normalizeSquareCoverCount();
+  const pdfCoverEnabled = els.pdfCoverEnabled.checked;
+  const squareCoverCount = usesImageCovers() ? normalizeSquareCoverCount() : 0;
   const originalSizeCovers = squareCoverCount > 0 && els.originalSizeCovers.checked;
-  const coversAtEnd = excludeFirstPages ? false : els.coversAtEnd.checked;
+  const coversAtEnd = usesImageCovers() ? els.coversAtEnd.checked : false;
   const pageNumbersEnabled = els.pageNumbersEnabled.checked;
   const searchableTextEnabled = els.searchableTextEnabled.checked;
   const outputHandle = customOutputHandle;
@@ -1096,6 +1167,7 @@ async function processBooks(targetBooks) {
         excludedPageCount,
         reserveOutputNames,
         answerKeyMode,
+        pdfCoverEnabled,
       });
       completed += 1;
       updateProgress(completed, total);
@@ -1133,6 +1205,7 @@ els.outputLayoutInputs.forEach((input) => input.addEventListener('change', () =>
   renderAll();
 }));
 els.answerKeyModeInputs.forEach((input) => input.addEventListener('change', changeAnswerKeyMode));
+els.pdfCoverEnabled.addEventListener('change', changePdfCover);
 els.useFoundKeysBtn.addEventListener('click', () => {
   if (isProcessing || isExtracting || isFindingAnswerKeys) return;
   books.forEach((book) => {
