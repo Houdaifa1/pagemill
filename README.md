@@ -17,9 +17,9 @@ and thumbnail names come first by default, followed by the worksheets in natural
 filename order. If your cover and thumbnails are the last files, turn on **Covers
 at end** and set **Cover count** to their total. Bindery moves the last PDFs to the
 front in their existing order, just as it does for images.
-Turn on **Choose PDF order**, off by default, to check each folder's PDFs before
-merging. The list starts in the automatic order, and the arrows move a PDF up or
-down, for example a cover whose name sorts last. The top PDF is treated as the
+Each folder lists the PDFs it found, in the automatic order. The arrows move a
+PDF up or down before merging, for example a cover whose name sorts last; there
+is nothing to switch on. The top PDF is treated as the
 cover, along with any thumbnails right under it, so previews leave them out.
 **Back to automatic order** undoes the moves. A chosen order is remembered from
 the last merge, and changing it marks the folder for merging again.

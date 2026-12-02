@@ -9,7 +9,6 @@ const mergeAll = document.getElementById('merge-all-pdfs');
 const coversAtEnd = document.getElementById('merge-covers-at-end');
 const coverCount = document.getElementById('merge-cover-count');
 const orderHelp = document.getElementById('merge-order-help');
-const chooseOrder = document.getElementById('merge-choose-order');
 const previewEnabled = document.getElementById('merge-preview-enabled');
 const previewOptions = document.getElementById('merge-preview-options');
 const previewMode = document.getElementById('merge-preview-mode');
@@ -21,8 +20,9 @@ const noFolders = document.getElementById('merge-no-folders');
 const status = document.getElementById('merge-status');
 const errorMessage = document.getElementById('merge-error');
 const rowTemplate = document.getElementById('merge-folder-row');
-const openDetails = new Set();
-// Orders the user picked this session, by folder path. Off, they are ignored.
+// Each folder's PDF list starts open, so its order can be checked right away.
+const closedDetails = new Set();
+// Orders the user picked this session, by folder path.
 const chosenOrders = new Map();
 const labels = { pending: 'Pending', processing: 'Merging', done: 'Saved', error: 'Error' };
 const folderAccess = typeof window.showDirectoryPicker === 'function';
@@ -39,7 +39,6 @@ function renderFolders() {
   rescanButton.disabled = busy;
   coversAtEnd.disabled = busy;
   coverCount.disabled = busy || !coversAtEnd.checked;
-  chooseOrder.disabled = busy;
   previewEnabled.disabled = busy;
   previewMode.disabled = busy;
   previewCount.disabled = busy;
@@ -66,28 +65,24 @@ function renderFolders() {
       details.querySelector('summary').textContent = `${book.sources.length} PDFs · ${book.name}`;
       book.sources.forEach((file, index) => {
         const entry = document.createElement('li');
-        if (!chooseOrder.checked) {
-          entry.textContent = file.name;
-        } else {
-          entry.className = 'merge-order-item';
-          const name = document.createElement('span');
-          name.className = 'merge-order-name';
-          name.textContent = file.name;
-          entry.append(name);
-          if (index < book.coverFileCount) {
-            const tag = document.createElement('span');
-            tag.className = 'merge-order-tag';
-            tag.textContent = index === 0 ? 'Cover' : 'Thumbnail';
-            entry.append(tag);
-          }
-          entry.append(
-            moveButton(book, index, -1, 'arrow-up', `Move ${file.name} up`),
-            moveButton(book, index, 1, 'arrow-down', `Move ${file.name} down`),
-          );
+        entry.className = 'merge-order-item';
+        const name = document.createElement('span');
+        name.className = 'merge-order-name';
+        name.textContent = file.name;
+        entry.append(name);
+        if (index < book.coverFileCount) {
+          const tag = document.createElement('span');
+          tag.className = 'merge-order-tag';
+          tag.textContent = index === 0 ? 'Cover' : 'Thumbnail';
+          entry.append(tag);
         }
+        entry.append(
+          moveButton(book, index, -1, 'arrow-up', `Move ${file.name} up`),
+          moveButton(book, index, 1, 'arrow-down', `Move ${file.name} down`),
+        );
         details.querySelector('ol').append(entry);
       });
-      if (chooseOrder.checked && book.reordered) {
+      if (book.reordered) {
         const reset = document.createElement('button');
         reset.type = 'button';
         reset.className = 'merge-order-reset';
@@ -96,10 +91,10 @@ function renderFolders() {
         reset.addEventListener('click', () => setOrder(book, book.automaticNames));
         details.append(reset);
       }
-      details.open = openDetails.has(book.path);
+      details.open = !closedDetails.has(book.path);
       details.addEventListener('toggle', () => {
-        if (details.open) openDetails.add(book.path);
-        else openDetails.delete(book.path);
+        if (details.open) closedDetails.delete(book.path);
+        else closedDetails.add(book.path);
       });
     }
     const pill = row.querySelector('.status-pill');
@@ -143,7 +138,7 @@ async function setOrder(book, names, focusLabel = null) {
     book.status = 'error';
     book.error = error.message;
   }
-  openDetails.add(book.path);
+  closedDetails.delete(book.path);
   renderFolders();
   if (focusLabel) {
     const again = [...list.querySelectorAll('.merge-order-move')].find((button) => button.title === focusLabel && !button.disabled);
@@ -162,10 +157,9 @@ async function rescan() {
       coverCount: coverCount.valueAsNumber,
       previewEnabled: previewEnabled.checked,
       previewManualCount: previewMode.value === 'manual' ? previewCount.valueAsNumber : null,
-      chooseOrder: chooseOrder.checked,
+      chooseOrder: true,
       chosenOrders,
     });
-    if (chooseOrder.checked) books.forEach((book) => book.sources && openDetails.add(book.path));
   } catch (error) {
     errorMessage.textContent = `Could not read this folder. ${error.message}`;
   } finally {
@@ -194,7 +188,7 @@ async function chooseFolder() {
     return;
   }
   books = [];
-  openDetails.clear();
+  closedDetails.clear();
   chosenOrders.clear();
   await rescan();
   (mergeAll.disabled ? change : mergeAll).focus();
@@ -251,7 +245,7 @@ async function processFolders(targets, redo = false) {
 choose.addEventListener('click', chooseFolder);
 change.addEventListener('click', chooseFolder);
 rescanButton.addEventListener('click', rescan);
-for (const option of [coversAtEnd, coverCount, chooseOrder, previewEnabled, previewMode, previewCount]) {
+for (const option of [coversAtEnd, coverCount, previewEnabled, previewMode, previewCount]) {
   option.addEventListener('change', changeSettings);
 }
 mergeAll.addEventListener('click', () => processFolders(books.filter((book) => book.status === 'pending')));

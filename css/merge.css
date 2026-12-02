@@ -98,7 +98,7 @@
 .merge-order-control input[type="checkbox"]::before { content: ""; width: .89rem; height: .89rem; border-radius: 100%; background: white; }
 .merge-order-control input[type="checkbox"]:checked { justify-content: flex-end; background: #4c56e0; }
 .merge-order-control:has(input:disabled) input { cursor: default; opacity: .6; }
-#merge-order-help, #merge-choose-order-help, #merge-preview-help { flex-basis: 100%; color: var(--subtle); font-size: .875rem; }
+#merge-order-help, #merge-preview-help { flex-basis: 100%; color: var(--subtle); font-size: .875rem; }
 .merge-order-item { margin: .2rem 0; }
 .merge-order-item > * { vertical-align: middle; }
 .merge-order-name { margin-right: .4rem; color: var(--ink); }
