@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildPdfMergeOutput, mergePdfFiles } from '../js/pdf-merge.js';
-import { savePdfFolder, scanPdfFolders } from '../js/pdf-merge-folders.js';
+import { refreshPdfFolder, savePdfFolder, scanPdfFolders } from '../js/pdf-merge-folders.js';
 import { loadPdfLib } from './load-pdf-lib.mjs';
 
 const PDFLib = loadPdfLib();
@@ -308,5 +308,44 @@ const noSample = await savePdfFolder(coverBook, buildOutputs);
 assert.equal(noSample.noWorksheetPreview, true);
 assert.equal(noSample.previewName, null);
 assert.equal(endBook(await scanPdfFolders(library, allCovers)).status, 'done');
+
+// Choose PDF order: the automatic order is shown first, then the user's order
+// is merged as given, restored after a reload, and ignored when switched off.
+const thumbDoc = await PDFDocument.create();
+thumbDoc.addPage([500, 500]);
+const packLibrary = directory('Friend');
+const pack = packLibrary.add(directory('Pack'));
+await put(pack, 'Zebra art.pdf', sourceBytes[0]);
+await put(pack, 'All worksheets.pdf', sourceBytes[1]);
+await put(pack, 'thumbnail 1.pdf', await thumbDoc.save());
+const chosenOrders = new Map();
+const choosing = { chooseOrder: true, chosenOrders };
+let [packBook] = await scanPdfFolders(packLibrary, choosing);
+assert.deepEqual(packBook.sources.map(({ name }) => name), ['thumbnail 1.pdf', 'All worksheets.pdf', 'Zebra art.pdf']);
+assert.equal(packBook.reordered, false);
+chosenOrders.set(packBook.path, ['Zebra art.pdf', 'thumbnail 1.pdf', 'All worksheets.pdf']);
+packBook = await refreshPdfFolder(packBook);
+assert.equal(packBook.reordered, true);
+assert.equal(packBook.coverFileCount, 2);
+assert.equal(packBook.status, 'pending');
+await savePdfFolder(packBook, buildOutputs);
+const packMerged = await PDFDocument.load(await (await pack.getFileHandle('Pack - Merged.pdf')).getFile().then((file) => file.arrayBuffer()));
+assert.deepEqual(packMerged.getPages().map((page) => [page.getWidth(), page.getHeight()]),
+  [[710, 380], [500, 500], [612, 792], [450, 390]]);
+const reopened = await scanPdfFolders(packLibrary, { chooseOrder: true, chosenOrders: new Map() });
+assert.deepEqual(reopened[0].sources.map(({ name }) => name), ['Zebra art.pdf', 'thumbnail 1.pdf', 'All worksheets.pdf']);
+assert.equal(reopened[0].status, 'done');
+const switchedOff = await scanPdfFolders(packLibrary, { chosenOrders });
+assert.deepEqual(switchedOff[0].sources.map(({ name }) => name), ['thumbnail 1.pdf', 'All worksheets.pdf', 'Zebra art.pdf']);
+assert.equal(switchedOff[0].status, 'pending');
+chosenOrders.set(packBook.path, packBook.automaticNames);
+assert.equal((await refreshPdfFolder(packBook)).reordered, false);
+// A cover named "cover" already comes first, so a cover and one worksheets PDF merge as is.
+const simple = packLibrary.add(directory('Simple'));
+await put(simple, 'worksheets.pdf', sourceBytes[1]);
+await put(simple, 'cover.pdf', sourceBytes[0]);
+const [, simpleBook] = await scanPdfFolders(packLibrary, choosing);
+assert.deepEqual(simpleBook.sources.map(({ name }) => name), ['cover.pdf', 'worksheets.pdf']);
+assert.equal(simpleBook.coverFileCount, 1);
 
 console.log('PDF merge QA passed: original content, editable fields, nested saves, and cover and thumbnail order.');

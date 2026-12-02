@@ -6,9 +6,9 @@
   <title>Merge PDFs · Bindery</title>
   <meta name="description" content="Merge covers and worksheets by folder while keeping original page sizes and fillable fields." />
   <link rel="stylesheet" href="/css/styles.css" />
-  <link rel="stylesheet" href="/css/merge.css?v=20261125-2" />
+  <link rel="stylesheet" href="/css/merge.css?v=20261202-1" />
   <script defer src="/js/lucide.min.js?v=20260901-1"></script>
-  <script type="module" src="/js/merge-app.js?v=20261125-2"></script>
+  <script type="module" src="/js/merge-app.js?v=20261202-1"></script>
 </head>
 <body class="merge-page">
   <header class="merge-header">
@@ -55,6 +55,11 @@
             <input id="merge-cover-count" type="number" min="1" step="1" value="3" inputmode="numeric" aria-describedby="merge-order-help" disabled />
           </label>
           <p id="merge-order-help">Cover and thumbnail filenames come first automatically.</p>
+          <label class="merge-order-control">
+            <input id="merge-choose-order" type="checkbox" role="switch" aria-describedby="merge-choose-order-help" />
+            Choose PDF order
+          </label>
+          <p id="merge-choose-order-help">Check each folder's PDFs before merging and move them up or down. The top PDF is the cover.</p>
         </div>
         <div class="merge-order-settings" role="group" aria-label="PDF preview">
           <label class="merge-order-control">

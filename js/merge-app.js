@@ -1,4 +1,4 @@
-import { savePdfFolder, scanPdfFolders } from './pdf-merge-folders.js?v=20261125-2';
+import { refreshPdfFolder, savePdfFolder, scanPdfFolders } from './pdf-merge-folders.js?v=20261202-1';
 
 const empty = document.getElementById('merge-empty');
 const library = document.getElementById('merge-library');
@@ -9,6 +9,7 @@ const mergeAll = document.getElementById('merge-all-pdfs');
 const coversAtEnd = document.getElementById('merge-covers-at-end');
 const coverCount = document.getElementById('merge-cover-count');
 const orderHelp = document.getElementById('merge-order-help');
+const chooseOrder = document.getElementById('merge-choose-order');
 const previewEnabled = document.getElementById('merge-preview-enabled');
 const previewOptions = document.getElementById('merge-preview-options');
 const previewMode = document.getElementById('merge-preview-mode');
@@ -21,6 +22,8 @@ const status = document.getElementById('merge-status');
 const errorMessage = document.getElementById('merge-error');
 const rowTemplate = document.getElementById('merge-folder-row');
 const openDetails = new Set();
+// Orders the user picked this session, by folder path. Off, they are ignored.
+const chosenOrders = new Map();
 const labels = { pending: 'Pending', processing: 'Merging', done: 'Saved', error: 'Error' };
 const folderAccess = typeof window.showDirectoryPicker === 'function';
 let root = null;
@@ -36,6 +39,7 @@ function renderFolders() {
   rescanButton.disabled = busy;
   coversAtEnd.disabled = busy;
   coverCount.disabled = busy || !coversAtEnd.checked;
+  chooseOrder.disabled = busy;
   previewEnabled.disabled = busy;
   previewMode.disabled = busy;
   previewCount.disabled = busy;
@@ -60,10 +64,37 @@ function renderFolders() {
     details.hidden = !book.sources;
     if (book.sources) {
       details.querySelector('summary').textContent = `${book.sources.length} PDFs · ${book.name}`;
-      for (const file of book.sources) {
+      book.sources.forEach((file, index) => {
         const entry = document.createElement('li');
-        entry.textContent = file.name;
+        if (!chooseOrder.checked) {
+          entry.textContent = file.name;
+        } else {
+          entry.className = 'merge-order-item';
+          const name = document.createElement('span');
+          name.className = 'merge-order-name';
+          name.textContent = file.name;
+          entry.append(name);
+          if (index < book.coverFileCount) {
+            const tag = document.createElement('span');
+            tag.className = 'merge-order-tag';
+            tag.textContent = index === 0 ? 'Cover' : 'Thumbnail';
+            entry.append(tag);
+          }
+          entry.append(
+            moveButton(book, index, -1, 'arrow-up', `Move ${file.name} up`),
+            moveButton(book, index, 1, 'arrow-down', `Move ${file.name} down`),
+          );
+        }
         details.querySelector('ol').append(entry);
+      });
+      if (chooseOrder.checked && book.reordered) {
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'merge-order-reset';
+        reset.textContent = 'Back to automatic order';
+        reset.disabled = busy;
+        reset.addEventListener('click', () => setOrder(book, book.automaticNames));
+        details.append(reset);
       }
       details.open = openDetails.has(book.path);
       details.addEventListener('toggle', () => {
@@ -74,7 +105,7 @@ function renderFolders() {
     const pill = row.querySelector('.status-pill');
     pill.textContent = labels[book.status];
     pill.classList.add(`status-pill--${book.status}`);
-    const action = row.querySelector('button');
+    const action = row.querySelector('.merge-folder-actions button');
     action.hidden = !book.sources;
     action.disabled = busy;
     action.textContent = book.status === 'done' ? 'Redo PDF' : book.needsPreview ? 'Save preview' : 'Merge PDF';
@@ -82,6 +113,42 @@ function renderFolders() {
     return row;
   }));
   window.lucide?.createIcons();
+}
+
+function moveButton(book, index, step, icon, label) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'merge-order-move';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = `<i data-lucide="${icon}" aria-hidden="true"></i>`;
+  const target = index + step;
+  button.disabled = busy || target < 0 || target >= book.sources.length;
+  button.addEventListener('click', () => {
+    const names = book.sources.map((file) => file.name);
+    [names[index], names[target]] = [names[target], names[index]];
+    setOrder(book, names, `Move ${names[target]} ${step < 0 ? 'up' : 'down'}`);
+  });
+  return button;
+}
+
+// A new order only changes what the next merge will build. Saved PDFs stay.
+async function setOrder(book, names, focusLabel = null) {
+  if (busy) return;
+  chosenOrders.set(book.path, names);
+  try {
+    const fresh = await refreshPdfFolder(book);
+    books[books.indexOf(book)] = fresh;
+  } catch (error) {
+    book.status = 'error';
+    book.error = error.message;
+  }
+  openDetails.add(book.path);
+  renderFolders();
+  if (focusLabel) {
+    const again = [...list.querySelectorAll('.merge-order-move')].find((button) => button.title === focusLabel && !button.disabled);
+    again?.focus();
+  }
 }
 
 async function rescan() {
@@ -95,7 +162,10 @@ async function rescan() {
       coverCount: coverCount.valueAsNumber,
       previewEnabled: previewEnabled.checked,
       previewManualCount: previewMode.value === 'manual' ? previewCount.valueAsNumber : null,
+      chooseOrder: chooseOrder.checked,
+      chosenOrders,
     });
+    if (chooseOrder.checked) books.forEach((book) => book.sources && openDetails.add(book.path));
   } catch (error) {
     errorMessage.textContent = `Could not read this folder. ${error.message}`;
   } finally {
@@ -125,6 +195,7 @@ async function chooseFolder() {
   }
   books = [];
   openDetails.clear();
+  chosenOrders.clear();
   await rescan();
   (mergeAll.disabled ? change : mergeAll).focus();
 }
@@ -180,7 +251,7 @@ async function processFolders(targets, redo = false) {
 choose.addEventListener('click', chooseFolder);
 change.addEventListener('click', chooseFolder);
 rescanButton.addEventListener('click', rescan);
-for (const option of [coversAtEnd, coverCount, previewEnabled, previewMode, previewCount]) {
+for (const option of [coversAtEnd, coverCount, chooseOrder, previewEnabled, previewMode, previewCount]) {
   option.addEventListener('change', changeSettings);
 }
 mergeAll.addEventListener('click', () => processFolders(books.filter((book) => book.status === 'pending')));

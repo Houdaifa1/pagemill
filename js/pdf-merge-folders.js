@@ -8,6 +8,29 @@ const isThumbnail = (name) => /(?:^|[ ._-])thumb(?:nail)?s?(?:[ ._-]|\d|$)/i.tes
 const frontMatterRank = (name) => isThumbnail(name) ? 1 : isCover(name) ? 0 : 2;
 const isSubfolder = ([name, handle]) => handle.kind === 'directory' && !name.startsWith('.') && name !== '__MACOSX';
 
+// A chosen order keeps its files where the user put them. Files added since go
+// after them in the automatic order, and files that are gone drop out.
+function applyChosenOrder(automatic, names) {
+  const position = new Map(names.map((name, index) => [name, index]));
+  const known = automatic.filter(([name]) => position.has(name))
+    .sort(([a], [b]) => position.get(a) - position.get(b));
+  return [...known, ...automatic.filter(([name]) => !position.has(name))];
+}
+
+// After a reload, the newest merged PDF tells which order was chosen last.
+function lastSavedOrder(outputs) {
+  for (const entry of outputs.toReversed()) {
+    if (entry.previewFor) continue;
+    try {
+      const names = JSON.parse(entry.sources).map(([name]) => name);
+      if (names.every((name) => typeof name === 'string')) return names;
+    } catch {
+      // An entry from an older format has no order to restore.
+    }
+  }
+  return null;
+}
+
 async function folderEntries(directory) {
   const entries = [];
   for await (const entry of directory.entries()) entries.push(entry);
@@ -34,13 +57,24 @@ async function listFolder(directory, path, entries, order) {
   const byName = new Map(files);
   inputs.sort(([a], [b]) => order.coversAtEnd ? naturalCompare(a, b) :
     frontMatterRank(a) - frontMatterRank(b) || naturalCompare(a.toLowerCase(), b.toLowerCase()));
-  const ordered = orderPagesForBook(inputs, {
+  const automatic = orderPagesForBook(inputs, {
     coversAtEnd: order.coversAtEnd,
     squareCoverCount: order.coverCount,
   });
-  const coverFileCount = order.coversAtEnd
-    ? Math.min(inputs.length, Math.max(0, Math.floor(Number(order.coverCount) || 0)))
-    : inputs.filter(([name]) => frontMatterRank(name) < 2).length;
+  const chosen = order.chooseOrder
+    ? order.chosenOrders?.get(path) || lastSavedOrder(outputs)
+    : null;
+  const ordered = chosen ? applyChosenOrder(automatic, chosen) : automatic;
+  const reordered = ordered.some(([name], index) => name !== automatic[index][0]);
+  const declaredCovers = Math.min(inputs.length, Math.max(0, Math.floor(Number(order.coverCount) || 0)));
+  // Once the user moves files, the top PDF is the cover even when its name
+  // does not say so, and thumbnails right under it stay out of previews too.
+  const firstWorksheet = ordered.slice(1).findIndex(([name]) => frontMatterRank(name) === 2);
+  const coverFileCount = reordered
+    ? (order.coversAtEnd ? declaredCovers : 1 + (firstWorksheet === -1 ? ordered.length - 1 : firstWorksheet))
+    : order.coversAtEnd
+      ? declaredCovers
+      : inputs.filter(([name]) => frontMatterRank(name) < 2).length;
   const sourceFiles = await Promise.all(ordered.map(async ([name, handle]) => {
     try {
       return await handle.getFile();
@@ -66,6 +100,7 @@ async function listFolder(directory, path, entries, order) {
   return {
     book: {
       directory, path, order, name, sources: sourceFiles, previewName,
+      automaticNames: automatic.map(([fileName]) => fileName), coverFileCount, reordered,
       needsPreview: Boolean(fullName && previewRequired && !previewName),
       noWorksheetPreview: order.previewEnabled && !previewRequired,
       status: fullName && (!previewRequired || previewName) ? 'done' : 'pending',
@@ -82,9 +117,10 @@ async function listFolder(directory, path, entries, order) {
 
 export async function scanPdfFolders(root, {
   coversAtEnd = false, coverCount = 3, previewEnabled = false, previewManualCount = null,
+  chooseOrder = false, chosenOrders = new Map(),
 } = {}) {
   const books = [];
-  const order = { coversAtEnd, coverCount, previewEnabled, previewManualCount };
+  const order = { coversAtEnd, coverCount, previewEnabled, previewManualCount, chooseOrder, chosenOrders };
   async function walk(directory, path) {
     let entries = [];
     try {
@@ -98,6 +134,12 @@ export async function scanPdfFolders(root, {
   }
   await walk(root, root.name);
   return books.sort((a, b) => naturalCompare(a.path, b.path));
+}
+
+// Reads one folder again, for example after its order changed.
+export async function refreshPdfFolder(book) {
+  const { directory, path, order } = book;
+  return (await listFolder(directory, path, await folderEntries(directory), order)).book;
 }
 
 async function writeFolderFile(directory, name, data) {
