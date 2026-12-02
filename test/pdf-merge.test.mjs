@@ -118,7 +118,7 @@ assert.equal(edited.getTextField('student+2.Name').getText(), 'Edited after merg
 const longCover = await PDFDocument.load(sourceBytes[0]);
 longCover.addPage([300, 200]);
 const previewSources = [new File([await longCover.save()], 'Cover.pdf'), files[1]];
-const { pdfBytes, previewBytes } = await buildOutputs(previewSources, { createPreview: true, coverFileCount: 1 });
+const { pdfBytes, previewBytes } = await buildOutputs(previewSources, { createPreview: true, coverFileCount: 1, skipAnswerPages: false });
 const full = await PDFDocument.load(pdfBytes);
 const preview = await PDFDocument.load(previewBytes);
 assert.equal(full.getPageCount(), 4);
@@ -152,7 +152,7 @@ const longWorksheet = await PDFDocument.load(sourceBytes[1]);
 longWorksheet.addPage([500, 500]);
 longWorksheet.addPage([550, 550]);
 const sample = await buildOutputs([previewSources[0], new File([await longWorksheet.save()], 'Worksheets.pdf')],
-  { includeFull: false, createPreview: true, coverFileCount: 1, previewManualCount: 1 });
+  { includeFull: false, createPreview: true, coverFileCount: 1, previewManualCount: 1, skipAnswerPages: false });
 assert.equal(sample.pdfBytes, null);
 const partialPreview = await PDFDocument.load(sample.previewBytes);
 assert.equal(partialPreview.getPageCount(), 3, 'manual counts below three are raised to three');
@@ -167,9 +167,29 @@ for (let index = 0; index < 50; index++) manyWorksheets.addPage([612, 740 + inde
 const auto = await buildOutputs([files[0], new File([await manyWorksheets.save()], 'Worksheet.pdf')],
   { includeFull: false, createPreview: true, coverFileCount: 1 });
 const autoHeights = (await PDFDocument.load(auto.previewBytes)).getPages().map((page) => page.getHeight());
-assert.equal(autoHeights.length, 5, 'automatic mode samples 10% of worksheet pages');
-assert.ok(autoHeights.every((height) => height >= 740));
+assert.equal(autoHeights.length, 4, 'automatic mode samples 10% of the worksheet pages before the answers');
+assert.ok(autoHeights.every((height) => height >= 740 && height < 740 + 44), 'the last 6 of 50 pages are answer pages');
 assert.deepEqual(autoHeights, [...new Set(autoHeights)].sort((a, b) => a - b));
+
+// One worksheets PDF with its answer keys at the end: previews never reach them.
+for (const total of [12, 20, 30]) {
+  const pack = await PDFDocument.create();
+  for (let index = 0; index < total; index++) pack.addPage([612, 1000 + index]);
+  const keys = { 12: 2, 20: 3, 30: 4 }[total];
+  for (let round = 0; round < 10; round++) {
+    const { previewBytes: bytes } = await buildOutputs([files[0], new File([await pack.save()], 'Worksheets.pdf')],
+      { includeFull: false, createPreview: true, coverFileCount: 1, previewManualCount: total });
+    const heights = (await PDFDocument.load(bytes)).getPages().map((page) => page.getHeight());
+    assert.equal(heights.length, total - keys);
+    assert.ok(heights.every((height) => height >= 1000 && height < 1000 + total - keys));
+  }
+}
+const tiny = await PDFDocument.create();
+tiny.addPage([612, 792]);
+tiny.addPage([612, 793]);
+const tinyPreview = await buildOutputs([files[0], new File([await tiny.save()], 'Worksheets.pdf')],
+  { includeFull: false, createPreview: true, coverFileCount: 1 });
+assert.deepEqual((await PDFDocument.load(tinyPreview.previewBytes)).getPages().map((page) => page.getHeight()), [792]);
 
 await assert.rejects(() => mergePdfFiles([files[0]], PDFLib), /at least two PDFs/);
 await assert.rejects(() => mergePdfFiles([files[0], new File(['not a PDF'], 'Broken.pdf')], PDFLib), /Broken\.pdf could not be opened/);

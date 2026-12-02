@@ -1,4 +1,4 @@
-import { addPreviewWatermarks, selectPreviewPageIndexes } from './preview.js?v=20261125-2';
+import { addPreviewWatermarks, selectPreviewPageIndexes, trailingAnswerPageCount } from './preview.js?v=20261202-2';
 
 function formNodes(fields, context, { PDFArray, PDFDict, PDFName }) {
   const nodes = new Set();
@@ -340,11 +340,18 @@ async function copyPreview(source, indexes, PDFLib) {
 
 export async function buildPdfMergeOutput(files, PDFLib, {
   includeFull = true, createPreview = false, coverFileCount = 0, previewManualCount = null,
+  skipAnswerPages = true,
 } = {}, onProgress = () => {}) {
   const { output, coverPageCount } = await assemblePdf(files, PDFLib, onProgress, coverFileCount);
   const pdfBytes = includeFull ? await output.save({ updateFieldAppearances: false }) : null;
   const manualCount = previewManualCount === null ? null : Math.max(3, Math.floor(Number(previewManualCount) || 3));
-  const indexes = createPreview ? selectPreviewPageIndexes(output.getPageCount(), coverPageCount, manualCount) : [];
+  // Worksheets end with their answer pages, so previews stop before them. One
+  // worksheet page always stays available, so a tiny folder still gets a preview.
+  const worksheetPages = Math.max(0, output.getPageCount() - coverPageCount);
+  const answerPages = skipAnswerPages ? Math.min(trailingAnswerPageCount(worksheetPages), Math.max(0, worksheetPages - 1)) : 0;
+  const indexes = createPreview
+    ? selectPreviewPageIndexes(output.getPageCount() - answerPages, coverPageCount, manualCount)
+    : [];
   const previewBytes = indexes.length ? await copyPreview(output, indexes, PDFLib) : null;
   return { pdfBytes, previewBytes };
 }

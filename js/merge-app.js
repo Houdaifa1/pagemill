@@ -202,7 +202,7 @@ async function chooseFolder() {
 
 function mergeInWorker(files, options, path) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./merge-worker.js?v=20261125-2', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./merge-worker.js?v=20261202-2', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.result || data.error) {
         worker.terminate();
